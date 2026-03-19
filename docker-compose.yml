@@ -1,0 +1,80 @@
+version: "3.9"
+
+services:
+  db:
+    image: mariadb:10.4.32
+    container_name: ai_chatbot_db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ai_chatbot_db
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+    ports:
+      - "3307:3306"
+    networks:
+      - ai_network
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ai_chatbot_app
+    restart: unless-stopped
+    working_dir: /var/www
+    volumes:
+      - .:/var/www
+    depends_on:
+      - db
+    networks:
+      - ai_network
+
+  nginx:
+    image: nginx:alpine
+    container_name: ai_chatbot_nginx
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+    volumes:
+      - .:/var/www
+      - ./docker/nginx:/etc/nginx/conf.d
+      - ./php.ini:/usr/local/etc/php/conf.d/php.ini
+    depends_on:
+      - app
+    networks:
+      - ai_network
+
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: ai_chatbot_phpmyadmin
+    environment:
+      PMA_HOST: db
+      PMA_USER: root
+      PMA_PASSWORD: root
+    ports:
+      - "8080:80"
+    depends_on:
+      - db
+    networks:
+      - ai_network
+
+  python-ai:
+    build:
+      context: ./python-ai
+      dockerfile: Dockerfile
+    container_name: ai_chatbot_python
+    restart: unless-stopped
+    environment:
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - OLLAMA_MODEL=llama3:latest
+      - OLLAMA_TIMEOUT_SECONDS=120
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "6010:6010"
+    networks:
+      - ai_network
+      
+networks:
+  ai_network:
+    driver: bridge
